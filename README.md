@@ -175,15 +175,15 @@ ShopStream__Wick/
   cart-service/                 # Redis carts and checkout
 ```
 
-This has not been connected to GitHub or committed yet. To create the first commit and push to the empty repository `Wicked-Goth/ShopStream`, open PowerShell in this folder and paste:
+This folder has not been connected to GitHub or committed yet. Since `Wicked-Goth/ShopStream` has just been recreated, treat it as a new, empty repository. Open PowerShell in this folder and paste these commands for the first commit and push:
 
 ```powershell
 git init
 git add .
-git commit -m "Build ShopStream through Step 4"
+git commit -m "main foundation with docker redis kafka elasticsearch"
 git branch -M main
 git remote add origin https://github.com/Wicked-Goth/ShopStream.git
 git push -u origin main
 ```
 
-If GitHub asks you to sign in, complete its normal Git credential prompt. If the GitHub repository already contains a README or other commits, clone that repository first and copy these project files into the clone before committing, so the first push does not conflict with the remote history.
+If GitHub asks you to sign in, complete its normal Git credential prompt. These first-time commands assume the recreated GitHub repository is empty. If you added a README or other files when recreating it, clone that repository first and copy these project files into the clone before committing, so the push uses the existing remote history.
