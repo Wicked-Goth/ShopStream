@@ -88,6 +88,8 @@ The status changes to `CONFIRMED` or `REJECTED` after the stock result arrives. 
 
 ## Main API routes
 
+Each application also has GET /status, which returns its service name and "running". For example, http://localhost:8081/status should return {"service":"product-service","status":"running"}. This is a simple app response; it does not check whether its database, broker, or cache is healthy.
+
 ### Products (`product-service`)
 
 - `GET /products` - list skins
@@ -146,6 +148,7 @@ Cart records expire after **7 days**. The value is set in `Cart.java` with `@Tim
 - `notification-service` listens to the order and inventory topics. At this stage an “email” is just one log line; no email account or provider is involved.
 - `search-service` listens to product events and writes them to an Elasticsearch index. Its `ProductDocument` defines the text, keyword, double, and integer fields. `SearchController` builds a combined query and page request.
 - `cart-service` stores a cart per user ID in Redis. It calls the product service to check an added item and calls the order service at checkout. It only removes the saved cart after the order request succeeds.
+- Each service has a small `StatusController` with a `GET /status` route. It returns the app's name and a running message, which is handy when opening each service in a browser.
 - `ProductTopics.java` declares the three Kafka topics with three partitions. JSON events use the order/product ID as their Kafka key, so events for the same ID use the same partition.
 - `SampleProducts.java` provides example CS2 finishes when the product database is new. You can use the product API to edit or remove them.
 - `.env.example` shows optional local settings. Do not commit your actual `.env` file.
@@ -174,4 +177,12 @@ ShopStream__Wick/
   search-service/               # Elasticsearch index and search endpoint
   cart-service/                 # Redis carts and checkout
 ```
-If GitHub asks you to sign in, complete its normal Git credential prompt. These first-time commands assume the recreated GitHub repository is empty. If you added a README or other files when recreating it, clone that repository first and copy these project files into the clone before committing, so the push uses the existing remote history.
+The local folder is already connected to `Wicked-Goth/ShopStream` on the `main` branch. After making these changes, open PowerShell in this folder and paste these commands to create a new commit and push it:
+
+```powershell
+git add .
+git commit -m "couple confusions resolved"
+git push origin main
+```
+
+The commit is local until the push succeeds. If GitHub asks you to sign in, complete its normal Git credential prompt.
