@@ -177,12 +177,3 @@ ShopStream__Wick/
   search-service/               # Elasticsearch index and search endpoint
   cart-service/                 # Redis carts and checkout
 ```
-The local folder is already connected to `Wicked-Goth/ShopStream` on the `main` branch. After making these changes, open PowerShell in this folder and paste these commands to create a new commit and push it:
-
-```powershell
-git add .
-git commit -m "couple confusions resolved"
-git push origin main
-```
-
-The commit is local until the push succeeds. If GitHub asks you to sign in, complete its normal Git credential prompt.
