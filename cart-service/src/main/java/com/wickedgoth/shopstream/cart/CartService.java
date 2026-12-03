@@ -1,22 +1,17 @@
 package com.wickedgoth.shopstream.cart;
 
-import java.util.ArrayList;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
 @Service
 public class CartService {
     private final CartRepository carts;
-    private final RestClient productClient;
-    private final RestClient orderClient;
+    private final ProductClient productClient;
+    private final OrderClient orderClient;
 
-    public CartService(CartRepository carts, RestClient.Builder builder,
-                       @Value("${services.product.url}") String productUrl,
-                       @Value("${services.order.url}") String orderUrl) {
+    public CartService(CartRepository carts, ProductClient productClient, OrderClient orderClient) {
         this.carts = carts;
-        this.productClient = builder.baseUrl(productUrl).build();
-        this.orderClient = builder.baseUrl(orderUrl).build();
+        this.productClient = productClient;
+        this.orderClient = orderClient;
     }
 
     public Cart get(String userId) {
@@ -24,7 +19,7 @@ public class CartService {
     }
 
     public Cart add(String userId, CartRequests.AddItem request) {
-        productClient.get().uri("/products/{id}", request.productId()).retrieve().toBodilessEntity();
+        productClient.getProduct(request.productId());
         Cart cart = get(userId);
         CartLine existing = cart.getItems().stream()
                 .filter(line -> line.getProductId().equals(request.productId()))
@@ -56,7 +51,7 @@ public class CartService {
         OrderRequest request = new OrderRequest(cart.getItems().stream()
                 .map(line -> new OrderRequest.Item(line.getProductId(), line.getQuantity()))
                 .toList());
-        OrderAccepted accepted = orderClient.post().uri("/orders").body(request).retrieve().body(OrderAccepted.class);
+        OrderAccepted accepted = orderClient.placeOrder(request);
         if (accepted == null) throw new IllegalStateException("The order service did not return an order");
         carts.deleteById(userId);
         return accepted;

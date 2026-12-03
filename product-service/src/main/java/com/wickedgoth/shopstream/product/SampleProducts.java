@@ -2,6 +2,7 @@ package com.wickedgoth.shopstream.product;
 
 import java.math.BigDecimal;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -9,15 +10,18 @@ import org.springframework.stereotype.Component;
 public class SampleProducts implements CommandLineRunner {
     private final ProductRepository repository;
     private final ProductService service;
+    private final boolean shouldSeed;
 
-    public SampleProducts(ProductRepository repository, ProductService service) {
+    public SampleProducts(ProductRepository repository, ProductService service,
+                          @Value("${shopstream.seed-samples:true}") boolean shouldSeed) {
         this.repository = repository;
         this.service = service;
+        this.shouldSeed = shouldSeed;
     }
 
     @Override
     public void run(String... args) {
-        if (repository.count() > 0) return;
+        if (!shouldSeed || repository.count() > 0) return;
 
         List<ProductRequest> demoProducts = List.of(
                 new ProductRequest("AK-47 | Redline", "Classic red and black rifle finish", "Rifles", new BigDecimal("28.50"), 14),

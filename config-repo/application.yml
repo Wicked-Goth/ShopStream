@@ -1,0 +1,21 @@
+spring:
+  kafka:
+    bootstrap-servers: kafka:9092
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    registry-fetch-interval-seconds: 5
+    service-url:
+      defaultZone: http://discovery-server:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${spring.cloud.client.hostname}:${server.port}
+
+shopstream:
+  kafka:
+    topics:
+      order-events: order-events
+      inventory-events: inventory-events
+      product-events: product-events

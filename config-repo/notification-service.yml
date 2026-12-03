@@ -1,0 +1,5 @@
+spring:
+  kafka:
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest

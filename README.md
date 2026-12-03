@@ -1,6 +1,6 @@
 # ShopStream - CS2 skin shop
 
-This is a small Spring Boot microservices project for a fictional Counter-Strike 2 skin shop. It is being built in stages from the semester project brief. This folder contains Steps 1 to 4 only.
+This is a small Spring Boot microservices project for a fictional Counter-Strike 2 skin shop. It covers Steps 1 to 4 and Step 5 tasks 1 to 3 from the semester project brief.
 
 The example prices and stock counts are made up for the demo. This project is a learning exercise: it does not connect to Steam, transfer real items, take payments, or send real emails.
 
@@ -33,8 +33,12 @@ Then see the logs with `docker compose logs -f` and stop the services with `dock
 | `notification-service` | 8083 | Logs a pretend email when an order is confirmed or rejected | Kafka consumer only; no database |
 | `search-service` | 8084 | Searches the catalogue by text, category, and price | Elasticsearch product index |
 | `cart-service` | 8085 | Adds, changes, removes, expires, and checks out cart items | Redis cart records |
+| `discovery-server` | 8761 | Eureka registry for the business services | In-memory registry |
+| `config-server` | 8888 | Serves shared and per-service settings from `config-repo/` | YAML files in this repository |
 
-Kafka carries order, inventory, and product events between services. MySQL, Kafka, Elasticsearch, and Redis are only reachable inside the Compose network; the five application ports above are published for local use. Service URLs inside containers use Compose service names such as `http://product-service:8081`, not `localhost`.
+Compose starts two product-service containers, registered under the same `product-service` name in Eureka. Only the first is published on port 8081; Feign can balance calls between both registered instances. The five business-service ports plus the Eureka and Config Server ports are published for local use. Kafka, MySQL, Elasticsearch, and Redis remain on the internal Compose network.
+
+Open the Eureka dashboard at `http://localhost:8761`. The Config Server can show a service's loaded configuration at `http://localhost:8888/product-service/default`. The settings are served from `config-repo/`; edit those files and rebuild the config-server image for changes to appear.
 
 ## Try the skin catalogue
 
@@ -149,6 +153,9 @@ Cart records expire after **7 days**. The value is set in `Cart.java` with `@Tim
 - `search-service` listens to product events and writes them to an Elasticsearch index. Its `ProductDocument` defines the text, keyword, double, and integer fields. `SearchController` builds a combined query and page request.
 - `cart-service` stores a cart per user ID in Redis. It calls the product service to check an added item and calls the order service at checkout. It only removes the saved cart after the order request succeeds.
 - Each service has a small `StatusController` with a `GET /status` route. It returns the app's name and a running message, which is handy when opening each service in a browser.
+- `discovery-server` runs Eureka so services can register with their application names. The product service runs twice to make the Feign calls exercise discovery and load balancing.
+- `config-server` serves shared broker, discovery, and Kafka topic settings from `config-repo/application.yml`. Per-service files hold database URLs and settings specific to that application.
+- The order and cart services use Feign interfaces (`ProductClient` and `OrderClient`) so they address other services by name rather than by host URL.
 - `ProductTopics.java` declares the three Kafka topics with three partitions. JSON events use the order/product ID as their Kafka key, so events for the same ID use the same partition.
 - `SampleProducts.java` provides example CS2 finishes when the product database is new. You can use the product API to edit or remove them.
 - `.env.example` shows optional local settings. Do not commit your actual `.env` file.
@@ -161,8 +168,11 @@ Cart records expire after **7 days**. The value is set in `Cart.java` with `@Tim
 | 2 - Kafka | Three topics, three partitions each, keyed JSON events, asynchronous order/inventory results, notification log consumer, repeated-order stock protection |
 | 3 - Elasticsearch | Single-node development container, product event indexing, explicit mapping, text/category/price/paging search |
 | 4 - Redis | Password-protected Redis, expiring carts, cart API and checkout, cached product reads with cache eviction on product updates and stock reservations |
+| 5.1 - Service discovery | Eureka server; all five business services register, with two product-service instances |
+| 5.2 - Central configuration | Config Server uses the checked-in `config-repo/` folder; common Kafka/discovery settings and service database URLs are stored there |
+| 5.3 - Client-side load balancing | Feign clients in order/cart look up product/order services by registered service name |
 
-Step 5 is deliberately still for later: Eureka discovery, Spring Cloud Config, Feign clients, the API gateway, request-ID filter, and switching host access to the gateway only have not been added. The internal service URLs are environment variables so they can be changed as part of that later step.
+Step 5 tasks 4 to 6 are left for later: API Gateway routes, the custom request-ID filter, and publishing only the gateway port. The individual app ports remain published until that gateway work is added.
 
 ## Files at a glance
 
@@ -176,4 +186,7 @@ ShopStream__Wick/
   notification-service/         # pretend email log consumer
   search-service/               # Elasticsearch index and search endpoint
   cart-service/                 # Redis carts and checkout
+  discovery-server/             # Eureka service registry
+  config-server/                # Spring Cloud Config Server
+  config-repo/                  # shared and per-service YAML settings
 ```

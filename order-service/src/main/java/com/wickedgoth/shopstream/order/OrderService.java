@@ -11,19 +11,20 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 
 @Service
 public class OrderService {
     private final OrderRepository orders;
     private final KafkaTemplate<String, Object> kafka;
-    private final RestClient productClient;
+    private final ProductClient productClient;
+    private final String orderEventsTopic;
 
-    public OrderService(OrderRepository orders, KafkaTemplate<String, Object> kafka, RestClient.Builder builder,
-                        @Value("${services.product.url}") String productUrl) {
+    public OrderService(OrderRepository orders, KafkaTemplate<String, Object> kafka, ProductClient productClient,
+                        @Value("${shopstream.kafka.topics.order-events}") String orderEventsTopic) {
         this.orders = orders;
         this.kafka = kafka;
-        this.productClient = builder.baseUrl(productUrl).build();
+        this.productClient = productClient;
+        this.orderEventsTopic = orderEventsTopic;
     }
 
     public OrderEntity place(OrderRequest request) {
@@ -33,8 +34,7 @@ public class OrderService {
         List<Map<String, Object>> eventItems = new ArrayList<>();
 
         for (OrderRequest.Item item : request.items()) {
-            ProductInfo product = productClient.get().uri("/products/{id}", item.productId())
-                    .retrieve().body(ProductInfo.class);
+            ProductInfo product = productClient.getProduct(item.productId());
             if (product == null) throw new IllegalArgumentException("Product " + item.productId() + " was not found");
             order.addItem(new OrderItem(product.id(), item.quantity(), product.price()));
             total = total.add(product.price().multiply(BigDecimal.valueOf(item.quantity())));
@@ -47,7 +47,7 @@ public class OrderService {
         event.put("eventType", "OrderPlaced");
         event.put("orderId", id);
         event.put("items", eventItems);
-        kafka.send("order-events", id, event);
+        kafka.send(orderEventsTopic, id, event);
         return order;
     }
 
@@ -72,7 +72,7 @@ public class OrderService {
         statusEvent.put("orderId", id);
         statusEvent.put("status", order.getStatus().name());
         statusEvent.put("reason", reason);
-        kafka.send("order-events", id, statusEvent);
+        kafka.send(orderEventsTopic, id, statusEvent);
     }
 
     public static class OrderNotFoundException extends RuntimeException {

@@ -10,7 +10,7 @@ public class OrderPlacedListener {
 
     public OrderPlacedListener(ProductService products) { this.products = products; }
 
-    @KafkaListener(topics = "order-events", groupId = "product-service")
+    @KafkaListener(topics = "${shopstream.kafka.topics.order-events}", groupId = "product-service")
     public void receive(JsonNode event) {
         if ("OrderPlaced".equals(event.path("eventType").asText())) {
             products.reserveStock(event.path("orderId").asText(), event.path("items"));

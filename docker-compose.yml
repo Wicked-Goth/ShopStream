@@ -79,19 +79,43 @@ services:
       timeout: 5s
       retries: 12
 
+  discovery-server:
+    build:
+      context: .
+      dockerfile: discovery-server/Dockerfile
+    environment:
+      SERVER_PORT: 8761
+    ports:
+      - "8761:8761"
+
+  config-server:
+    build:
+      context: .
+      dockerfile: config-server/Dockerfile
+    environment:
+      SERVER_PORT: 8888
+      SPRING_PROFILES_ACTIVE: native
+      CONFIG_REPO_LOCATION: file:/config-repo
+    ports:
+      - "8888:8888"
+    depends_on:
+      discovery-server:
+        condition: service_started
+
   product-service:
     build:
       context: .
       dockerfile: product-service/Dockerfile
     environment:
       SERVER_PORT: 8081
-      SPRING_DATASOURCE_URL: jdbc:mysql://product-db:3306/products?createDatabaseIfNotExist=true
+      SPRING_APPLICATION_NAME: product-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       SPRING_DATASOURCE_USERNAME: product_user
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PRODUCT_PASSWORD:-product_dev_password}
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_password}
+      SHOPSTREAM_SEED_SAMPLES: "true"
     ports:
       - "8081:8081"
     depends_on:
@@ -101,6 +125,36 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      config-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
+
+  product-service-2:
+    build:
+      context: .
+      dockerfile: product-service/Dockerfile
+    environment:
+      SERVER_PORT: 8081
+      SPRING_APPLICATION_NAME: product-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      SPRING_DATASOURCE_USERNAME: product_user
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PRODUCT_PASSWORD:-product_dev_password}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_password}
+      SHOPSTREAM_SEED_SAMPLES: "false"
+    depends_on:
+      product-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
 
   order-service:
     build:
@@ -108,11 +162,9 @@ services:
       dockerfile: order-service/Dockerfile
     environment:
       SERVER_PORT: 8082
-      SPRING_DATASOURCE_URL: jdbc:mysql://order-db:3306/orders?createDatabaseIfNotExist=true
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       SPRING_DATASOURCE_USERNAME: order_user
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ORDER_PASSWORD:-order_dev_password}
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      PRODUCT_SERVICE_URL: http://product-service:8081
     ports:
       - "8082:8082"
     depends_on:
@@ -122,6 +174,10 @@ services:
         condition: service_healthy
       product-service:
         condition: service_started
+      config-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
 
   notification-service:
     build:
@@ -129,12 +185,16 @@ services:
       dockerfile: notification-service/Dockerfile
     environment:
       SERVER_PORT: 8083
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
     ports:
       - "8083:8083"
     depends_on:
       kafka:
         condition: service_healthy
+      config-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
 
   search-service:
     build:
@@ -142,8 +202,7 @@ services:
       dockerfile: search-service/Dockerfile
     environment:
       SERVER_PORT: 8084
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
     ports:
       - "8084:8084"
     depends_on:
@@ -151,6 +210,10 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      config-server:
+        condition: service_started
+      discovery-server:
+        condition: service_started
 
   cart-service:
     build:
@@ -158,11 +221,10 @@ services:
       dockerfile: cart-service/Dockerfile
     environment:
       SERVER_PORT: 8085
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_password}
-      PRODUCT_SERVICE_URL: http://product-service:8081
-      ORDER_SERVICE_URL: http://order-service:8082
     ports:
       - "8085:8085"
     depends_on:
@@ -171,6 +233,10 @@ services:
       product-service:
         condition: service_started
       order-service:
+        condition: service_started
+      config-server:
+        condition: service_started
+      discovery-server:
         condition: service_started
 
 volumes:

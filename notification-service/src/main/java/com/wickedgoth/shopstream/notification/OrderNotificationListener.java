@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 public class OrderNotificationListener {
     private static final Logger log = LoggerFactory.getLogger(OrderNotificationListener.class);
 
-    @KafkaListener(topics = {"order-events", "inventory-events"}, groupId = "notification-service")
+    @KafkaListener(topics = {"${shopstream.kafka.topics.order-events}", "${shopstream.kafka.topics.inventory-events}"},
+            groupId = "notification-service")
     public void receive(JsonNode event) {
         String type = event.path("eventType").asText();
         if ("OrderConfirmed".equals(type) || "OrderRejected".equals(type)) {

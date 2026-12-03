@@ -19,12 +19,14 @@ public class ProductService {
     private final ProductRepository products;
     private final ProcessedOrderRepository processedOrders;
     private final KafkaTemplate<String, Object> kafka;
+    private final KafkaTopics topics;
 
     public ProductService(ProductRepository products, ProcessedOrderRepository processedOrders,
-                          KafkaTemplate<String, Object> kafka) {
+                          KafkaTemplate<String, Object> kafka, KafkaTopics topics) {
         this.products = products;
         this.processedOrders = processedOrders;
         this.kafka = kafka;
+        this.topics = topics;
     }
 
     public List<Product> list() { return products.findAll(); }
@@ -62,7 +64,7 @@ public class ProductService {
         Map<String, Object> event = new HashMap<>();
         event.put("eventType", "ProductDeleted");
         event.put("productId", id);
-        kafka.send("product-events", String.valueOf(id), event);
+        kafka.send(topics.productEvents(), String.valueOf(id), event);
     }
 
     @Transactional
@@ -119,7 +121,7 @@ public class ProductService {
         event.put("eventType", processed.getResult());
         event.put("orderId", processed.getOrderId());
         event.put("reason", processed.getReason());
-        kafka.send("inventory-events", processed.getOrderId(), event);
+        kafka.send(topics.inventoryEvents(), processed.getOrderId(), event);
     }
 
     private void publishProductEvent(String eventType, Product product) {
@@ -131,7 +133,7 @@ public class ProductService {
         event.put("category", product.getCategory());
         event.put("price", product.getPrice());
         event.put("stock", product.getStock());
-        kafka.send("product-events", String.valueOf(product.getId()), event);
+        kafka.send(topics.productEvents(), String.valueOf(product.getId()), event);
     }
 
     public static class ProductNotFoundException extends RuntimeException {

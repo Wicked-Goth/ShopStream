@@ -6,6 +6,8 @@ COPY order-service/pom.xml order-service/pom.xml
 COPY notification-service/pom.xml notification-service/pom.xml
 COPY search-service/pom.xml search-service/pom.xml
 COPY cart-service/pom.xml cart-service/pom.xml
+COPY discovery-server/pom.xml discovery-server/pom.xml
+COPY config-server/pom.xml config-server/pom.xml
 COPY order-service/src order-service/src
 RUN mvn -q -pl order-service -am package -DskipTests
 

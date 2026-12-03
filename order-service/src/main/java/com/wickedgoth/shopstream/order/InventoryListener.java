@@ -10,6 +10,6 @@ public class InventoryListener {
 
     public InventoryListener(OrderService orders) { this.orders = orders; }
 
-    @KafkaListener(topics = "inventory-events", groupId = "order-service")
+    @KafkaListener(topics = "${shopstream.kafka.topics.inventory-events}", groupId = "order-service")
     public void receive(JsonNode event) { orders.applyInventoryResult(event); }
 }

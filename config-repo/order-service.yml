@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: jdbc:mysql://order-db:3306/orders?createDatabaseIfNotExist=true
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false

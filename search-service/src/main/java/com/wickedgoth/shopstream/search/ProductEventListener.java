@@ -10,7 +10,7 @@ public class ProductEventListener {
 
     public ProductEventListener(ProductSearchRepository products) { this.products = products; }
 
-    @KafkaListener(topics = "product-events", groupId = "search-service")
+    @KafkaListener(topics = "${shopstream.kafka.topics.product-events}", groupId = "search-service")
     public void receive(JsonNode event) {
         long id = event.path("productId").asLong();
         String eventType = event.path("eventType").asText();
