@@ -67,4 +67,7 @@ public class CartService {
     }
 
     public record OrderAccepted(String id, String status, java.math.BigDecimal total) { }
+
+    public record ProductInfo(Long id, String name, String description, String category,
+                              java.math.BigDecimal price, Integer stock) { }
 }

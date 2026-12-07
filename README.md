@@ -1,125 +1,124 @@
 # ShopStream - CS2 skin shop
 
-This is a small Spring Boot microservices project for a fictional Counter-Strike 2 skin shop. It covers Steps 1 to 4 and Step 5 tasks 1 to 3 from the semester project brief.
+ShopStream is a small Spring Boot project for a made-up Counter-Strike 2 skin shop. It is a learning project: there is no Steam integration, real item trading, payment processing, or email provider. All product prices and stock counts are demo data.
 
-The example prices and stock counts are made up for the demo. This project is a learning exercise: it does not connect to Steam, transfer real items, take payments, or send real emails.
+The system has five business services (products, orders, carts, search, and notifications) plus three infrastructure services (Eureka, Config Server, and API Gateway). The services run in Docker Compose and communicate over the private Compose network.
 
-## Start the project
+## Run it
 
-You need Docker Desktop running. Open a terminal in this folder and run:
-
-```powershell
-docker compose up --build
-```
-
-The first build downloads the base images and Java libraries, so it can take a while. The containers stay in the foreground and show their logs. Press `Ctrl+C` to stop them.
-
-Compose has local development passwords as defaults, so the command above works without an extra setup step. To use your own local values, copy `.env.example` to `.env` and edit the values. `.env` is ignored by Git. These defaults are for a laptop demo only.
-
-To start in the background, add `-d`:
+1. Start Docker Desktop and wait for its engine to be ready.
+2. Open PowerShell in this project folder.
+3. Start the project in the background:
 
 ```powershell
 docker compose up --build -d
 ```
 
-Then see the logs with `docker compose logs -f` and stop the services with `docker compose down`. The named volumes keep the databases and indexes when the containers stop. Do not add `-v` to `down` unless you really want to erase that saved demo data.
-
-## Services and ports
-
-| Service | Port | What it does | Its data |
-| --- | ---: | --- | --- |
-| `product-service` | 8081 | Skin catalogue, stock, product REST API, and cached product reads | Its own MySQL database; Redis cache entries |
-| `order-service` | 8082 | Makes an order, looks up product prices, and tracks pending/final status | Its own MySQL database |
-| `notification-service` | 8083 | Logs a pretend email when an order is confirmed or rejected | Kafka consumer only; no database |
-| `search-service` | 8084 | Searches the catalogue by text, category, and price | Elasticsearch product index |
-| `cart-service` | 8085 | Adds, changes, removes, expires, and checks out cart items | Redis cart records |
-| `discovery-server` | 8761 | Eureka registry for the business services | In-memory registry |
-| `config-server` | 8888 | Serves shared and per-service settings from `config-repo/` | YAML files in this repository |
-
-Compose starts two product-service containers, registered under the same `product-service` name in Eureka. Only the first is published on port 8081; Feign can balance calls between both registered instances. The five business-service ports plus the Eureka and Config Server ports are published for local use. Kafka, MySQL, Elasticsearch, and Redis remain on the internal Compose network.
-
-Open the Eureka dashboard at `http://localhost:8761`. The Config Server can show a service's loaded configuration at `http://localhost:8888/product-service/default`. The settings are served from `config-repo/`; edit those files and rebuild the config-server image for changes to appear.
-
-## Try the skin catalogue
-
-The product service adds a small sample catalogue the first time its database is empty. Prices use demo dollars. In PowerShell:
+The first build may take several minutes while Docker downloads Java libraries and base images. See whether everything started with:
 
 ```powershell
-Invoke-RestMethod http://localhost:8081/products
+docker compose ps
 ```
 
-Get one product (the example data starts with product ID `1`):
+Follow the logs:
 
 ```powershell
-Invoke-RestMethod http://localhost:8081/products/1
+docker compose logs -f
 ```
 
-Search by text, optional category, optional minimum/maximum price, and page:
+Press `Ctrl+C` to stop following logs; this does not stop the containers. Stop the project with:
 
 ```powershell
-Invoke-RestMethod 'http://localhost:8084/search?text=knife&category=Knives&minPrice=100&maxPrice=500&page=0&size=12'
+docker compose down
 ```
 
-Search is eventually consistent: a product is copied into Elasticsearch from a Kafka event, so a short delay after startup or a product change is normal.
+The named volumes preserve the two databases, Redis data, and Elasticsearch index when containers stop. `docker compose down -v` deletes those saved demo records too, so use it only when you want a clean reset.
 
-## Try a cart and checkout
+Only the gateway is published to the host, at **http://localhost:8080**. All databases, Kafka, Redis, Elasticsearch, Eureka, Config Server, and the individual business services are reachable only inside the Compose network. This is intentional for Step 5.6.
 
-Add 1 of product 1 to a cart for a made-up user ID:
+Compose includes safe-to-share development password defaults so it starts without setup. To use different local values, copy `.env.example` to `.env` and edit it. `.env` is ignored by Git. These defaults are for a local classroom demo, not a deployed system.
+
+## Try the APIs
+
+All requests below go through the gateway. The gateway removes the first `/api` path segment before forwarding a request to the selected service.
+
+List CS2 skins:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8085/carts/demo-user/items -ContentType 'application/json' -Body '{"productId":1,"quantity":1}'
+Invoke-RestMethod http://localhost:8080/api/products
 ```
 
-View it:
+Read one skin:
 
 ```powershell
-Invoke-RestMethod http://localhost:8085/carts/demo-user
+Invoke-RestMethod http://localhost:8080/api/products/1
 ```
 
-Checkout:
+Create a product (the fields are `name`, `description`, `category`, `price`, and `stock`):
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8085/carts/demo-user/checkout
+$skin = @{
+  name = 'AK-47 | Slate'
+  description = 'A dark finish for the demo catalog'
+  category = 'Rifles'
+  price = 18.50
+  stock = 12
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/products `
+  -ContentType 'application/json' -Body $skin
 ```
 
-Checkout creates a `PENDING` order and returns its ID. The cart is cleared when the order service accepts that request. The product service then checks/reserves stock through Kafka. Look up the order using the returned ID:
+Search by text with optional category and price bounds. `page` starts at zero:
 
 ```powershell
-Invoke-RestMethod http://localhost:8082/orders/PASTE_ORDER_ID_HERE
+Invoke-RestMethod 'http://localhost:8080/api/search?text=knife&category=Knives&minPrice=100&maxPrice=500&page=0&size=12'
 ```
 
-The status changes to `CONFIRMED` or `REJECTED` after the stock result arrives. The notification service prints one pretend email for that final status in its logs.
+Add product 1 to a cart for a sample user ID, then view the cart:
 
-## Main API routes
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/carts/demo-user/items `
+  -ContentType 'application/json' -Body '{"productId":1,"quantity":1}'
 
-Each application also has GET /status, which returns its service name and "running". For example, http://localhost:8081/status should return {"service":"product-service","status":"running"}. This is a simple app response; it does not check whether its database, broker, or cache is healthy.
-
-### Products (`product-service`)
-
-- `GET /products` - list skins
-- `GET /products/{id}` - read one skin (cached in Redis)
-- `POST /products` - add a skin
-- `PUT /products/{id}` - replace a skin's details
-- `DELETE /products/{id}` - remove a skin
-
-The create/update JSON body has `name`, `description`, `category`, `price`, and `stock`, for example:
-
-```json
-{
-  "name": "M4A1-S | Printstream",
-  "description": "White finish with bright details",
-  "category": "Rifles",
-  "price": 84.25,
-  "stock": 7
-}
+Invoke-RestMethod http://localhost:8080/api/carts/demo-user
 ```
 
-### Orders (`order-service`)
+Checkout the cart:
 
-- `POST /orders` - accept a list of product IDs and quantities; starts as `PENDING`
-- `GET /orders/{id}` - read the current order and its status
+```powershell
+$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/carts/demo-user/checkout
+$order
+```
 
-Example request:
+Checkout returns an order ID and initial `PENDING` status. Use the ID returned above to check the final status:
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/api/orders/$($order.id)"
+```
+
+The product service checks and reserves stock asynchronously through Kafka. The order later becomes `CONFIRMED` or `REJECTED`; search indexing is also asynchronous, so a short delay after product changes is normal. The notification service prints a pretend email line for final order statuses.
+
+### Main API routes
+
+| Gateway route | What it does |
+| --- | --- |
+| `GET /api/products` | List the catalog |
+| `GET /api/products/{id}` | Read one product (cached in Redis) |
+| `POST /api/products` | Create a product |
+| `PUT /api/products/{id}` | Replace a product's details |
+| `DELETE /api/products/{id}` | Delete a product |
+| `POST /api/orders` | Start an order from product IDs and quantities |
+| `GET /api/orders/{id}` | Read order and current status |
+| `GET /api/carts/{userId}` | Read a cart |
+| `POST /api/carts/{userId}/items` | Add a product to a cart |
+| `PUT /api/carts/{userId}/items/{productId}` | Set a cart item's quantity |
+| `DELETE /api/carts/{userId}/items/{productId}` | Remove an item |
+| `DELETE /api/carts/{userId}` | Empty the cart |
+| `POST /api/carts/{userId}/checkout` | Send cart items to the order service |
+| `GET /api/search` | Search by text, category, price, and page |
+
+An order request has this JSON shape:
 
 ```json
 {
@@ -130,63 +129,117 @@ Example request:
 }
 ```
 
-### Carts (`cart-service`)
+## Follow a request in the logs
 
-- `GET /carts/{userId}` - get a cart (a missing cart is returned empty)
-- `POST /carts/{userId}/items` - add an item; repeated adds increase its quantity
-- `PUT /carts/{userId}/items/{productId}` - set an item's quantity
-- `DELETE /carts/{userId}/items/{productId}` - remove an item
-- `DELETE /carts/{userId}` - empty the cart
-- `POST /carts/{userId}/checkout` - send its items to the order service
+The gateway generates an `X-Request-Id` for each incoming HTTP request, sends it to the service, and includes it in the response header. Business services log the same ID when they receive the request. The Feign clients in cart and order also forward it on their synchronous service-to-service HTTP calls.
 
-Cart records expire after **7 days**. The value is set in `Cart.java` with `@TimeToLive`.
+For example, after running a request, search the logs for the returned header value:
+
+```powershell
+docker compose logs --since 2m api-gateway cart-service order-service product-service
+```
+
+The ID helps connect HTTP log lines. Kafka events happen asynchronously and do not currently carry that request ID.
 
 ## How the code fits together
 
-- `pom.xml` is the Maven parent project. It lists the five application modules and keeps them on the same Java and Spring Boot versions.
-- `.dockerignore` keeps the assignment PDF, local Maven build output, and local settings out of Docker build contexts.
-- Each service's `pom.xml` lists only the Spring features that service uses. `src/main/java` contains that service's Java code and `src/main/resources/application.yml` contains its port, database/broker settings, and environment variable names.
-- Each `Dockerfile` builds one service into a Java image. The root `docker-compose.yml` starts those images and the databases/broker/index/cache, connects them to a private Compose network, and gives persistent data its own named volume.
-- `product-service` owns product records and stock. Its controller exposes CRUD routes; its service publishes product events and uses a pessimistic database lock when reserving stock. It remembers processed order IDs so a repeated `OrderPlaced` event does not subtract stock twice.
-- `order-service` owns order records. It asks the product API for the current prices, saves an order as `PENDING`, and publishes `OrderPlaced`. It later consumes the stock result and changes the order to `CONFIRMED` or `REJECTED`.
-- `notification-service` listens to the order and inventory topics. At this stage an “email” is just one log line; no email account or provider is involved.
-- `search-service` listens to product events and writes them to an Elasticsearch index. Its `ProductDocument` defines the text, keyword, double, and integer fields. `SearchController` builds a combined query and page request.
-- `cart-service` stores a cart per user ID in Redis. It calls the product service to check an added item and calls the order service at checkout. It only removes the saved cart after the order request succeeds.
-- Each service has a small `StatusController` with a `GET /status` route. It returns the app's name and a running message, which is handy when opening each service in a browser.
-- `discovery-server` runs Eureka so services can register with their application names. The product service runs twice to make the Feign calls exercise discovery and load balancing.
-- `config-server` serves shared broker, discovery, and Kafka topic settings from `config-repo/application.yml`. Per-service files hold database URLs and settings specific to that application.
-- The order and cart services use Feign interfaces (`ProductClient` and `OrderClient`) so they address other services by name rather than by host URL.
-- `ProductTopics.java` declares the three Kafka topics with three partitions. JSON events use the order/product ID as their Kafka key, so events for the same ID use the same partition.
-- `SampleProducts.java` provides example CS2 finishes when the product database is new. You can use the product API to edit or remove them.
-- `.env.example` shows optional local settings. Do not commit your actual `.env` file.
+### Project and container files
 
-## Assignment steps covered
+- `pom.xml` is the Maven parent. It sets Java and Spring versions, imports the Spring Cloud version catalog, and lists each application module.
+- Each service `pom.xml` lists that app's Spring libraries. Maven builds a runnable JAR for each service.
+- The service `Dockerfile`s use a Maven build stage to compile the app, then copy only its JAR into a smaller Java runtime image.
+- `docker-compose.yml` runs all containers, gives them service-name DNS on a private network, waits for data stores' health checks before starting dependent apps, and saves data in named volumes. Only `api-gateway` maps a port to Windows.
+- `.env.example` has optional local database and Redis passwords. Do not commit a personal `.env` file.
+- `.dockerignore` keeps Git metadata, local build output, editor settings, `.env`, and the assignment PDF out of container build contexts.
 
-| Step | Included here |
-| --- | --- |
-| 1 - Docker | Product and order REST APIs, separate MySQL databases, Dockerfiles, environment-based settings, named volumes |
-| 2 - Kafka | Three topics, three partitions each, keyed JSON events, asynchronous order/inventory results, notification log consumer, repeated-order stock protection |
-| 3 - Elasticsearch | Single-node development container, product event indexing, explicit mapping, text/category/price/paging search |
-| 4 - Redis | Password-protected Redis, expiring carts, cart API and checkout, cached product reads with cache eviction on product updates and stock reservations |
-| 5.1 - Service discovery | Eureka server; all five business services register, with two product-service instances |
-| 5.2 - Central configuration | Config Server uses the checked-in `config-repo/` folder; common Kafka/discovery settings and service database URLs are stored there |
-| 5.3 - Client-side load balancing | Feign clients in order/cart look up product/order services by registered service name |
+### Common Spring Cloud pieces
 
-Step 5 tasks 4 to 6 are left for later: API Gateway routes, the custom request-ID filter, and publishing only the gateway port. The individual app ports remain published until that gateway work is added.
+- `discovery-server` runs Eureka. The five business services, Config Server, and API Gateway register by their application names. There are two product-service containers, so Feign and gateway `lb://` routes can choose between them.
+- `config-server` runs Spring Cloud Config in native-file mode and serves the checked-in YAML files from `config-repo/`.
+- `config-repo/application.yml` stores values shared by apps, including Kafka's Compose hostname, Eureka's URL, and topic names. Service-specific YAML files hold each app's database URL, Redis/search settings, and Kafka consumer group. Passwords remain environment variables.
+- `api-gateway/src/main/resources/application.yml` maps `/api/products/**`, `/api/orders/**`, `/api/carts/**`, and `/api/search/**` to Eureka service names using `lb://`. `StripPrefix=1` removes `/api`, leaving the controller paths that the business apps already serve.
+- `api-gateway/.../RequestIdFilter.java` is a global reactive gateway filter. It creates a UUID, adds `X-Request-Id` to the forwarded request and client response, and logs the ID with method and path.
+- Each business service's `RequestIdLoggingFilter.java` logs the request ID it received. The two `RequestIdFeignConfig.java` files carry the current ID into calls made by cart and order Feign clients.
 
-## Files at a glance
+### Business services
+
+#### `product-service`
+
+- `ProductApplication.java` starts the Spring app; `ProductController.java` maps the product REST routes and validates incoming data.
+- `Product.java` is the MySQL entity. `ProductRepository.java` is the Spring Data JPA database interface.
+- `ProductRequest.java` describes and validates create/update JSON. `ProductService.java` contains the catalogue, cache, event-publishing, and stock-reservation logic.
+- `ProductTopics.java` creates the three Kafka topics with three partitions each. `KafkaTopics.java` reads the topic names from central configuration.
+- `OrderPlacedListener.java` handles incoming order events and reserves stock inside a database transaction. `ProcessedOrder.java` and `ProcessedOrderRepository.java` remember processed order IDs so a duplicate event does not reserve stock twice.
+- `SampleProducts.java` adds example skins only when the catalog database is empty. Only the primary product container seeds; the second instance is configured not to seed.
+- `StatusController.java` supplies an internal `/status` route. It is not published directly to the host after Step 5.6.
+
+#### `order-service`
+
+- `OrderApplication.java` starts the app and enables Feign clients.
+- `OrderController.java` maps order creation and lookup. `OrderRequest.java` validates the list of products and quantities.
+- `OrderEntity.java`, `OrderItem.java`, `OrderStatus.java`, and `OrderRepository.java` describe and store order data in the separate orders MySQL database.
+- `ProductClient.java` is a Feign interface for looking up product information by Eureka name, rather than a hard-coded container URL.
+- `OrderService.java` looks up current prices, saves the order as `PENDING`, and publishes `OrderPlaced`. `InventoryListener.java` later receives the stock result and saves the final status.
+- `RequestIdFeignConfig.java` forwards the incoming ID on calls to product-service. `StatusController.java` supplies an internal status route.
+
+#### `cart-service`
+
+- `CartApplication.java` starts the app and enables Feign clients. `CartController.java` maps the cart routes.
+- `Cart.java` is the Redis cart record keyed by user ID and has the seven-day `@TimeToLive`. `CartLine.java` stores product IDs and quantities. `CartRepository.java` is the Redis repository.
+- `CartRequests.java` validates add/change quantity JSON. `CartService.java` manages cart edits and checkout.
+- `ProductClient.java` verifies a product using Eureka. `OrderClient.java` sends checkout to order-service. The cart is removed only after the order service accepts the request.
+- `RequestIdFeignConfig.java` forwards the request ID through those calls. `StatusController.java` supplies an internal status route.
+
+#### `search-service`
+
+- `SearchApplication.java` starts the app. `SearchController.java` combines the text, category, price, and paging options into an Elasticsearch query.
+- `ProductDocument.java` describes the `products` index and explicit field types. `ProductSearchRepository.java` provides Spring Data Elasticsearch access.
+- `ProductEventListener.java` listens to product events and adds, updates, or removes index documents. This is why search results can lag a product edit briefly.
+- `StatusController.java` supplies an internal status route.
+
+#### `notification-service`
+
+- `NotificationApplication.java` starts a Kafka-only app with no database.
+- `OrderNotificationListener.java` listens for final order events and writes one pretend email message to the service log; it does not send actual email.
+- `StatusController.java` supplies an internal status route.
+
+### Event flow
+
+Kafka has three three-partition topics, configured by the product-service topic configuration:
+
+1. The order service looks up prices using Feign, saves a pending order, and sends `OrderPlaced` to `order-events`, keyed by order ID.
+2. Product-service receives the event, checks stock once per order, and sends `StockReserved` or `StockRejected` to `inventory-events`, also keyed by order ID.
+3. Order-service consumes the result and changes the order to `CONFIRMED` or `REJECTED`. It publishes that final order event to `order-events`.
+4. Notification-service logs the final event. Separately, product-service publishes product create/update/delete messages to `product-events`, which search-service uses to update Elasticsearch.
+
+Using the same key keeps messages for a given order or product on one Kafka partition and in order within that partition.
+
+## Important notes and troubleshooting
+
+- The only host entry point is port 8080. Call the `/api/...` routes above; container ports such as 8081 and 8082 are private to Docker.
+- Startup order can take a minute. Config clients retry while Config Server starts, and the compose health checks wait for MySQL, Kafka, Redis, and Elasticsearch. If an app exits during a first start, inspect `docker compose logs <service>` and try `docker compose up -d` again after the dependencies are healthy.
+- If port 8080 is already in use, change the left side of `"8080:8080"` in Compose. Keep the right side at 8080 unless you also change the gateway's `SERVER_PORT`.
+- Product changes reach Elasticsearch through Kafka, so wait briefly before expecting a new search result.
+- The `/status` endpoints are basic process checks, not full dependency health checks.
+- This demo has no authentication or authorization and should not be exposed to the public internet.
+
+## Assignment coverage
+
+The implementation covers Steps 1–4 and all six Step 5 tasks from the project brief: Eureka discovery with two product instances; centralized config; Feign load balancing; Gateway routes; the request-ID global filter; and publishing only the Gateway port to the host.
+
+## Folder map
 
 ```text
 ShopStream__Wick/
-  docker-compose.yml            # starts the full local stack
-  pom.xml                       # Maven parent and service list
-  README.md                     # setup notes, API examples, and learning guide
-  product-service/              # catalogue API, MySQL, Kafka events, Redis cache
-  order-service/                # order API, MySQL, Kafka order status
-  notification-service/         # pretend email log consumer
-  search-service/               # Elasticsearch index and search endpoint
-  cart-service/                 # Redis carts and checkout
-  discovery-server/             # Eureka service registry
-  config-server/                # Spring Cloud Config Server
-  config-repo/                  # shared and per-service YAML settings
+  api-gateway/       # gateway routes and global request-ID filter
+  cart-service/      # Redis carts and checkout
+  config-repo/       # shared and service-specific YAML
+  config-server/     # serves config-repo files
+  discovery-server/  # Eureka registry
+  notification-service/
+  order-service/
+  product-service/
+  search-service/
+  docker-compose.yml # full local infrastructure and applications
+  pom.xml            # Maven parent and module list
 ```

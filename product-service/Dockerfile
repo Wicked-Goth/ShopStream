@@ -8,6 +8,8 @@ COPY search-service/pom.xml search-service/pom.xml
 COPY cart-service/pom.xml cart-service/pom.xml
 COPY discovery-server/pom.xml discovery-server/pom.xml
 COPY config-server/pom.xml config-server/pom.xml
+COPY api-gateway/pom.xml api-gateway/pom.xml
+RUN mvn -q dependency:go-offline
 COPY product-service/src product-service/src
 RUN mvn -q -pl product-service -am package -DskipTests
 

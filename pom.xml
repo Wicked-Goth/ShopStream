@@ -23,6 +23,7 @@
         <module>cart-service</module>
         <module>discovery-server</module>
         <module>config-server</module>
+        <module>api-gateway</module>
     </modules>
 
     <properties>
