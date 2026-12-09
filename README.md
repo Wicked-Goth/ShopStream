@@ -140,6 +140,138 @@ An order request has this JSON shape:
 }
 ```
 
+### Copy-paste PowerShell commands
+
+Run these in PowerShell while Docker Compose is running. Set the base URL once:
+
+```powershell
+$base = 'http://localhost:8080/api'
+```
+
+#### Products
+
+```powershell
+# List all products
+Invoke-RestMethod -Uri "$base/products"
+
+# Get product 1
+Invoke-RestMethod -Uri "$base/products/1"
+
+# Create a product and save its generated ID
+$newSkin = @{
+  name = 'AK-47 | Slate'
+  description = 'A dark finish added from PowerShell'
+  category = 'Rifles'
+  price = 18.50
+  stock = 12
+} | ConvertTo-Json
+
+$createdSkin = Invoke-RestMethod -Method Post -Uri "$base/products" `
+  -ContentType 'application/json' -Body $newSkin
+$createdSkin
+$productId = $createdSkin.id
+
+# Replace the details of that product (PUT sends all five product fields)
+$updatedSkin = @{
+  name = 'AK-47 | Slate'
+  description = 'Updated description from PowerShell'
+  category = 'Rifles'
+  price = 20.00
+  stock = 10
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Put -Uri "$base/products/$productId" `
+  -ContentType 'application/json' -Body $updatedSkin
+
+# Delete the product you created above; DELETE returns no response body
+Invoke-RestMethod -Method Delete -Uri "$base/products/$productId"
+```
+
+#### Orders
+
+This creates an order directly, without using a cart. Order creation is asynchronous: poll the order ID until its status is no longer `PENDING`.
+
+```powershell
+$orderRequest = @{
+  items = @(
+    @{ productId = 1; quantity = 1 }
+  )
+} | ConvertTo-Json -Depth 5
+
+$order = Invoke-RestMethod -Method Post -Uri "$base/orders" `
+  -ContentType 'application/json' -Body $orderRequest
+$order | Format-List id,status,total
+$orderId = $order.id
+
+# Get the order and wait briefly for Kafka to confirm or reject it
+for ($attempt = 1; $attempt -le 15; $attempt++) {
+  $finalOrder = Invoke-RestMethod -Uri "$base/orders/$orderId"
+  if ($finalOrder.status -ne 'PENDING') { break }
+  Start-Sleep -Milliseconds 700
+}
+$finalOrder | Format-List id,status,total,rejectionReason,items
+```
+
+To look up a particular ID manually, put it at the end of the URL. For example, replace the sample ID with the `id` printed by your POST command:
+
+```powershell
+Invoke-RestMethod -Uri 'http://localhost:8080/api/orders/PASTE_ORDER_ID_HERE'
+```
+
+#### Carts and checkout
+
+Use a user ID to identify a cart. Adding the same product again increases its quantity.
+
+```powershell
+$userId = 'demo-' + [guid]::NewGuid().ToString('N')
+
+# Get the cart (a new cart is returned empty)
+Invoke-RestMethod -Uri "$base/carts/$userId"
+
+# Add product 1, quantity 1
+$addItem = @{ productId = 1; quantity = 1 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/carts/$userId/items" `
+  -ContentType 'application/json' -Body $addItem
+
+# Change product 1 quantity to 2
+$quantity = @{ quantity = 2 } | ConvertTo-Json
+Invoke-RestMethod -Method Put -Uri "$base/carts/$userId/items/1" `
+  -ContentType 'application/json' -Body $quantity
+
+# Remove product 1 from this cart
+Invoke-RestMethod -Method Delete -Uri "$base/carts/$userId/items/1"
+
+# Add it again so the checkout example has an item
+Invoke-RestMethod -Method Post -Uri "$base/carts/$userId/items" `
+  -ContentType 'application/json' -Body $addItem
+
+# Checkout: save the response because it contains the order ID
+$checkoutOrder = Invoke-RestMethod -Method Post -Uri "$base/carts/$userId/checkout"
+$checkoutOrder | Format-List id,status,total
+$orderId = $checkoutOrder.id
+
+# Poll for the final order status
+for ($attempt = 1; $attempt -le 15; $attempt++) {
+  $finalOrder = Invoke-RestMethod -Uri "$base/orders/$orderId"
+  if ($finalOrder.status -ne 'PENDING') { break }
+  Start-Sleep -Milliseconds 700
+}
+$finalOrder | Format-List id,status,total,rejectionReason,items
+
+# Empty a cart (this user’s cart was already cleared after accepted checkout)
+Invoke-RestMethod -Method Delete -Uri "$base/carts/$userId"
+```
+
+You can also update any cart item’s quantity directly with `PUT /api/carts/{userId}/items/{productId}`. The JSON body must contain a positive `quantity`. A successful checkout clears the cart once the order service accepts the order; the order’s stock decision arrives afterward.
+
+#### Search
+
+The query options are optional. `page` starts at zero; `size` must be between 1 and 50.
+
+```powershell
+Invoke-RestMethod -Uri "$base/search?text=knife&category=Knives&minPrice=100&maxPrice=500&page=0&size=12"
+```
+
 ## Follow a request in the logs
 
 The gateway generates an `X-Request-Id` for each incoming HTTP request, sends it to the service, and includes it in the response header. Business services log the same ID when they receive the request. The Feign clients in cart and order also forward it on their synchronous service-to-service HTTP calls.
