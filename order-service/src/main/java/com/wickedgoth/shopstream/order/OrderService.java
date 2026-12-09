@@ -52,7 +52,7 @@ public class OrderService {
     }
 
     public OrderEntity find(String id) {
-        return orders.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
+        return orders.findByIdWithItems(id).orElseThrow(() -> new OrderNotFoundException(id));
     }
 
     @org.springframework.transaction.annotation.Transactional

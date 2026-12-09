@@ -91,11 +91,22 @@ $order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/carts/dem
 $order
 ```
 
-Checkout returns an order ID and initial `PENDING` status. Use the ID returned above to check the final status:
+Checkout returns an order ID and initial `PENDING` status. Save its `id` property, then ask for the order again until Kafka changes its status:
 
 ```powershell
-Invoke-RestMethod "http://localhost:8080/api/orders/$($order.id)"
+$orderId = $order.id
+$finalOrder = $null
+
+for ($attempt = 1; $attempt -le 15; $attempt++) {
+  $finalOrder = Invoke-RestMethod -Uri "http://localhost:8080/api/orders/$orderId"
+  if ($finalOrder.status -ne 'PENDING') { break }
+  Start-Sleep -Milliseconds 700
+}
+
+$finalOrder | Format-List id,status,total,rejectionReason
 ```
+
+If copying the ID manually, use `Invoke-RestMethod -Uri 'http://localhost:8080/api/orders/PASTE_ORDER_ID_HERE'` and replace `PASTE_ORDER_ID_HERE` with the ID printed by checkout. In normal use, keep `$orderId = $order.id`; that way you do not have to copy the ID by hand. If the loop ends while the status is still `PENDING`, run the GET command again after a short wait.
 
 The product service checks and reserves stock asynchronously through Kafka. The order later becomes `CONFIRMED` or `REJECTED`; search indexing is also asynchronous, so a short delay after product changes is normal. The notification service prints a pretend email line for final order statuses.
 
